@@ -81,6 +81,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, data TEXT, expires REAL);
                 CREATE TABLE IF NOT EXISTS tokens (hash TEXT PRIMARY KEY, kind TEXT, client_id TEXT,
                                                    scopes TEXT, resource TEXT, expires REAL, grant_id TEXT);
+                CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 """
             )
 
@@ -226,8 +227,30 @@ class ExchangeOAuthProvider:
     def revoke_all(self) -> int:
         """Sign every connected client out (used by the `revoke` command)."""
         n = len(self.store.run("SELECT hash FROM tokens"))
-        self.store.run("DELETE FROM tokens")
+        for table in ("tokens", "codes", "pending"):
+            self.store.run(f"DELETE FROM {table}")
         return n
+
+    def revoke_if_owner_changed(self) -> bool:
+        """Sign everyone out if the mailbox or the connector password changed since last time.
+
+        Otherwise an old sign-in would keep working after a password change, or
+        carry over to a different mailbox.
+        """
+        owner = f"{self.settings.exchange_username.lower()}\0{self.settings.connector_password}".encode()
+
+        def digest(salt: str) -> str:
+            return hashlib.scrypt(owner, salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
+
+        rows = self.store.run("SELECT value FROM meta WHERE key = 'owner'")
+        if rows:
+            salt, known = rows[0][0].split(":")
+            if hmac.compare_digest(digest(salt), known):
+                return False
+            self.revoke_all()
+        salt = secrets.token_hex(16)
+        self.store.run("INSERT OR REPLACE INTO meta VALUES ('owner', ?)", (f"{salt}:{digest(salt)}",))
+        return bool(rows)
 
     # ── The sign-in page ───────────────────────────────────────────────────
     def _pending(self, request_id: str):

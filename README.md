@@ -95,10 +95,24 @@ Add `-f docker-compose.proxy.yml` to the other `docker compose` commands on this
 Anyone can call `/register`, `/authorize` and `/login`, so rate limit them and cap the request size in your
 proxy if you can.
 
+### Managing the passwords from another program
+
+If you have an admin page of your own, it can set the passwords instead of someone editing `.env`. With
+`docker-compose.proxy.yml`, put `SETTINGS_FILE=/settings/settings.json` in `.env` and have your program write
+`settings/settings.json` next to the Compose file:
+```json
+{"EXCHANGE_USERNAME": "EXAMPLE\\username", "EXCHANGE_PASSWORD": "...", "CONNECTOR_PASSWORD": "..."}
+```
+`EXCHANGE_URL`, `EXCHANGE_AUTH`, `VERIFY_SSL` and `TIMEZONE` work there too, and the file wins over `.env`. The
+connector picks up changes within a few seconds. Until the file is complete, or if you delete it, `/health` says
+`not_configured` and everything else is closed. Write it to a temporary name and rename it, and make it readable
+only by user id 10001, which the connector runs as.
+
 ## Day to day
 
 - **Disconnect everyone:** `docker compose run --rm connector python -m connector revoke`
 - **Changed your Exchange password:** update `.env`, then `docker compose up -d`.
+- **Changing `CONNECTOR_PASSWORD` or the mailbox** signs everyone out the next time the connector starts.
 - **Logs:** `docker compose logs -f connector`. Mail content is never logged.
 
 ## Troubleshooting

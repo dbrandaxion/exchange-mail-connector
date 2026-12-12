@@ -4,6 +4,7 @@ Nothing secret is ever logged or returned to a client.
 """
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +42,25 @@ class ConfigError(RuntimeError):
     pass
 
 
+# What SETTINGS_FILE may set. Where the server listens and who may connect stay
+# in the environment, out of reach of whatever writes the file.
+SETTINGS_FILE_KEYS = ("EXCHANGE_URL", "EXCHANGE_USERNAME", "EXCHANGE_PASSWORD", "EXCHANGE_AUTH",
+                      "VERIFY_SSL", "TIMEZONE", "CONNECTOR_PASSWORD")
+
+
+def _read_settings_file(path: str) -> dict[str, str]:
+    """A JSON object of settings, written by another program. Missing means not set up yet."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"Could not read SETTINGS_FILE ({type(exc).__name__})") from None
+    if not isinstance(data, dict):
+        raise ConfigError("SETTINGS_FILE must hold a JSON object")
+    return {k: str(data[k]) for k in SETTINGS_FILE_KEYS if data.get(k) not in (None, "")}
+
+
 @dataclass(frozen=True)
 class Settings:
     # Exchange
@@ -76,7 +96,9 @@ class Settings:
 def load_settings(env_file: str | os.PathLike | None = ".env") -> Settings:
     if env_file:
         _load_dotenv(Path(env_file))
-    env = os.environ
+    env = dict(os.environ)
+    if env.get("SETTINGS_FILE"):
+        env.update(_read_settings_file(env["SETTINGS_FILE"]))
 
     missing = [k for k in ("EXCHANGE_URL", "EXCHANGE_USERNAME", "EXCHANGE_PASSWORD",
                            "PUBLIC_URL", "CONNECTOR_PASSWORD") if not env.get(k)]

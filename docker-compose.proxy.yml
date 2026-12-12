@@ -18,6 +18,7 @@ services:
       - "127.0.0.1:${CONNECTOR_PORT:-8000}:8000"
     volumes:
       - connector-data:/data
+      - ./settings:/settings:ro   # only used with SETTINGS_FILE, see the README
     restart: unless-stopped
     mem_limit: 192m
     labels:

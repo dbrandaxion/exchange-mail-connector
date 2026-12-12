@@ -5,8 +5,10 @@ import logging
 from typing import Annotated, Any
 
 from pydantic import Field
+from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
 
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import MCPServer
@@ -160,6 +162,17 @@ def build_server(settings: Settings, transport: Transport | None = None,
         return JSONResponse({"status": "ok"})
 
     return mcp, provider
+
+
+def build_setup_app():
+    """What runs while SETTINGS_FILE is missing or incomplete: a health answer and nothing else."""
+    async def health(request: Request) -> Response:
+        return JSONResponse({"status": "not_configured"})
+
+    async def closed(request: Request) -> Response:
+        return JSONResponse({"error": "This connector is not set up yet"}, status_code=503)
+
+    return Starlette(routes=[Route("/health", health), Route("/{path:path}", closed, methods=["GET", "POST"])])
 
 
 def build_app(settings: Settings, transport: Transport | None = None,
