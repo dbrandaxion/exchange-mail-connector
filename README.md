@@ -121,7 +121,7 @@ only by user id 10001, which the connector runs as.
 |---------|---------------|
 | Claude says it can't connect | `/health` over HTTPS from outside your network; DNS; ports 80/443 |
 | Sign-in page says the link expired | It lasts 10 minutes. Start the connection again in Claude |
-| Tools return `Exchange rejected the sign-in` | Username format, password, `EXCHANGE_AUTH` |
+| Every tool returns `Exchange rejected the sign-in` | Username format, password, `EXCHANGE_AUTH` |
 | `Could not reach Exchange (SSLError)` | Self-signed certificate: set `VERIFY_SSL=false` |
 | `search_mail` finds nothing | Exchange search indexing must be healthy on the server |
 | Times are off | Set `TIMEZONE` to an IANA name like `America/Boise` |

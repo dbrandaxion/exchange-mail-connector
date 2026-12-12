@@ -32,24 +32,45 @@ FOLDER_ALIASES = {
 
 
 def requests_transport(settings: Settings) -> Transport:
-    """Blocking HTTP transport. Imported lazily so tests don't need requests-ntlm."""
+    """Blocking HTTP transport. Imported lazily so tests don't need requests-ntlm.
+
+    NTLM signs in a TCP connection, not a request, and requests-ntlm returns the
+    connection to the session's pool between its steps. Two requests sharing a
+    session can swap connections there, and Exchange then rejects both with a 401.
+    So a session only ever serves one request at a time; idle ones are reused.
+    """
     import requests
 
-    session = requests.Session()
-    if settings.exchange_auth == "basic":
-        session.auth = (settings.exchange_username, settings.exchange_password)
-    else:
-        from requests_ntlm import HttpNtlmAuth
+    def new_session() -> requests.Session:
+        session = requests.Session()
+        if settings.exchange_auth == "basic":
+            session.auth = (settings.exchange_username, settings.exchange_password)
+        else:
+            from requests_ntlm import HttpNtlmAuth
 
-        session.auth = HttpNtlmAuth(settings.exchange_username, settings.exchange_password)
-    session.headers.update({"Content-Type": "text/xml; charset=utf-8", "Accept": "text/xml"})
+            session.auth = HttpNtlmAuth(settings.exchange_username, settings.exchange_password)
+        session.headers.update({"Content-Type": "text/xml; charset=utf-8", "Accept": "text/xml"})
+        return session
+
+    idle: list[requests.Session] = []  # append and pop are atomic
     url = settings.ews_endpoint
 
     def send(body: str) -> str:
-        resp = session.post(url, data=body.encode("utf-8"), verify=settings.verify_ssl, timeout=30)
+        try:
+            session = idle.pop()
+        except IndexError:
+            session = new_session()
+        try:
+            resp = session.post(url, data=body.encode("utf-8"), verify=settings.verify_ssl, timeout=30)
+        except BaseException:
+            session.close()
+            raise
         if resp.status_code == 401:
-            raise EwsError("Exchange rejected the sign-in (HTTP 401). Check EXCHANGE_USERNAME, "
-                           "EXCHANGE_PASSWORD and EXCHANGE_AUTH.")
+            session.close()
+            raise EwsError("Exchange rejected the sign-in (HTTP 401). If other requests work, try this "
+                           "one again. If every request fails, the Exchange user name or password "
+                           "saved in the connector is wrong or has changed.")
+        idle.append(session)
         if resp.status_code >= 400 and "Fault" not in resp.text:
             raise EwsError(f"Exchange returned HTTP {resp.status_code}")
         return resp.text
