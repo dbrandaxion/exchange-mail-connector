@@ -1,0 +1,30 @@
+# The connector plus Caddy, which gets a free HTTPS certificate for your
+# domain from Let's Encrypt. Needs ports 80 and 443 open to the internet and a
+# DNS name (CONNECTOR_DOMAIN) pointing at this machine.
+services:
+  connector:
+    build: .
+    env_file: .env
+    environment:
+      FORWARDED_ALLOW_IPS: "*"   # only Caddy can reach this container
+    volumes:
+      - connector-data:/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CONNECTOR_DOMAIN: ${CONNECTOR_DOMAIN:?set CONNECTOR_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - connector
+    restart: unless-stopped
+
+volumes:
+  connector-data:
+  caddy-data:

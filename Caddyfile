@@ -1,0 +1,6 @@
+{$CONNECTOR_DOMAIN} {
+	request_body {
+		max_size 256KB
+	}
+	reverse_proxy connector:8000
+}

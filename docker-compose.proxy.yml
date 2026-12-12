@@ -1,0 +1,32 @@
+# The connector without Caddy, for a machine that already has a reverse proxy
+# handling HTTPS (Traefik, nginx, a load balancer, a tunnel).
+#
+#   docker compose -f docker-compose.proxy.yml up -d --build
+#
+# Send your proxy's traffic for PUBLIC_URL to 127.0.0.1:8000, or set
+# CONNECTOR_PORT in .env to use another port. CONNECTOR_DOMAIN is not used.
+name: exchange-mail-connector
+
+services:
+  connector:
+    build: .
+    container_name: exchange-mail-connector
+    env_file: .env
+    environment:
+      FORWARDED_ALLOW_IPS: "*"   # only this machine can reach the port below
+    ports:
+      - "127.0.0.1:${CONNECTOR_PORT:-8000}:8000"
+    volumes:
+      - connector-data:/data
+    restart: unless-stopped
+    mem_limit: 192m
+    labels:
+      - "autoheal=true"          # only matters if you run willfarrell/autoheal
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  connector-data:
